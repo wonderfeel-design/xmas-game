@@ -1,34 +1,73 @@
-export function Moustache({ size = 120 }: { size?: number }) {
+// Tiny pixel-art sprites drawn as crisp SVG rects.
+// Legend: o = dark green outline, # = cream, r = red, g = gold, w = white, . = empty
+const PAL: Record<string, string> = { o: '#174C39', '#': '#F8F1E5', r: '#B32632', g: '#C6A15B', w: '#ffffff', d: '#0f3326' }
+
+function Sprite({ rows, px, className }: { rows: string[]; px: number; className?: string }) {
+  const w = rows[0].length
   return (
-    <svg className="stache-icon" width={size} viewBox="0 0 120 50" aria-hidden="true">
-      <path
-        d="M60 14 C48 2 28 2 14 12 C2 20 0 34 6 40 C10 30 22 24 34 28 C46 32 54 26 60 20 C66 26 74 32 86 28 C98 24 110 30 114 40 C120 34 118 20 106 12 C92 2 72 2 60 14 Z"
-        fill="#F8F1E5" stroke="#174C39" strokeWidth="3" strokeLinejoin="round"
-      />
+    <svg className={className} width={w * px} height={rows.length * px} viewBox={`0 0 ${w} ${rows.length}`}
+      shapeRendering="crispEdges" aria-hidden="true">
+      {rows.flatMap((row, y) =>
+        [...row].map((c, x) => (PAL[c] ? <rect key={`${x}-${y}`} x={x} y={y} width={1.02} height={1.02} fill={PAL[c]} /> : null)),
+      )}
     </svg>
   )
 }
 
+const STACHE = [
+  '......oooo....oooo......',
+  '....oo####oooo####oo....',
+  '..oo#####oo##oo#####oo..',
+  '.o######oo####oo######o.',
+  'o#####oo########oo#####o',
+  'o###oo############oo###o',
+  'oo#o..oo########oo..o#oo',
+  '..oo....oooooooo....oo..',
+]
+const STAR = ['...g...', '...g...', '..ggg..', 'ggggggg', '..ggg..', '.gg.gg.', '.g...g.']
+const FLAKE = ['..w.w..', '...w...', 'w.www.w', '..www..', 'w.www.w', '...w...', '..w.w..']
+const HAT = [
+  '.........ww.',
+  '........wwww',
+  '.......rrww.',
+  '......rrrr..',
+  '.....rrrrr..',
+  '...rrrrrrr..',
+  '..rrrrrrrr..',
+  '.wwwwwwwwww.',
+  '.wwwwwwwwww.',
+]
+
+export function Moustache({ size = 6 }: { size?: number }) {
+  return (
+    <div className="stache-icon">
+      <Sprite rows={STACHE} px={size} />
+    </div>
+  )
+}
+export function SantaHat({ px = 4 }: { px?: number }) { return <Sprite rows={HAT} px={px} /> }
+
 export function Sparkles() {
-  const items = ['✦', '❄', '✦', '❄', '✧', '❄']
   return (
     <div className="sparkles" aria-hidden="true">
-      {items.map((c, i) => <span key={i} className={`sp sp${i}`}>{c}</span>)}
+      <span className="sp sp0"><Sprite rows={STAR} px={3} /></span>
+      <span className="sp sp1"><Sprite rows={FLAKE} px={4} className="flake" /></span>
+      <span className="sp sp2"><Sprite rows={STAR} px={2} /></span>
+      <span className="sp sp3"><Sprite rows={FLAKE} px={5} className="flake" /></span>
+      <span className="sp sp4"><Sprite rows={STAR} px={3} /></span>
+      <span className="sp sp5"><Sprite rows={HAT} px={3} /></span>
     </div>
   )
 }
 
 const COLORS = ['#B32632', '#C6A15B', '#174C39', '#F8F1E5']
 export function Confetti() {
-  const bits = Array.from({ length: 24 }, (_, i) => i)
   return (
     <div className="confetti" aria-hidden="true">
-      {bits.map(i => (
+      {Array.from({ length: 28 }, (_, i) => (
         <i key={i} style={{
-          left: `${(i * 37) % 100}%`,
-          background: COLORS[i % 4],
-          animationDelay: `${(i % 6) * 60}ms`,
-          ['--dx' as string]: `${((i * 53) % 120) - 60}px`,
+          left: `${(i * 37) % 100}%`, background: COLORS[i % 4],
+          animationDelay: `${(i % 6) * 60}ms`, ['--dx' as string]: `${((i * 53) % 120) - 60}px`,
         }} />
       ))}
     </div>
