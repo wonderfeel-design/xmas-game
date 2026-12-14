@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ROUNDS, type Portrait } from './config/rounds'
 import { Confetti, Moustache, Sparkles } from './components/Decor'
-import { PortraitCard } from './components/PortraitCard'
+import { PortraitCard, ZOOM } from './components/PortraitCard'
 import { Leaderboard } from './components/Leaderboard'
 import { isRemote, submitScore } from './lib/leaderboard'
 
@@ -9,6 +9,7 @@ type Screen = 'welcome' | 'play' | 'final' | 'board'
 interface Round { santa: Portrait; ordinary: Portrait; santaLeft: boolean }
 
 const TOTAL = ROUNDS.length
+const SIDE = 12 // % hidden on each side of the strip (hides beard/hat clues)
 const shuffle = <T,>(a: T[]) => {
   const b = [...a]
   for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] }
@@ -46,6 +47,11 @@ export default function App() {
   const round = rounds[idx]
   const left = useMemo(() => (round?.santaLeft ? round.santa : round?.ordinary), [round])
   const right = useMemo(() => (round?.santaLeft ? round.ordinary : round?.santa), [round])
+  // Line both moustaches up on one shared strip so the two cards match.
+  const avgY = left && right ? (left.y + right.y) / 2 : 50
+  const band = 50 + ZOOM * (avgY - 50)
+  const strip = left && right ? Math.max(left.strip, right.strip) : 14
+  const shiftOf = (p?: Portrait) => (p ? ZOOM * (avgY - p.y) : 0)
   const answered = picked !== null
   const correct = answered && (picked === 'left') === round.santaLeft
 
@@ -101,7 +107,7 @@ export default function App() {
       <Sparkles />
       {screen === 'welcome' && (
         <section className="screen welcome">
-          <Moustache size={150} />
+          <Moustache size={8} />
           <h1 className="h1">Guess Santa’s Stache!</h1>
           <p className="sub">Two moustaches. One Santa.</p>
           <form onSubmit={e => { e.preventDefault(); start() }} className="stack">
@@ -126,9 +132,9 @@ export default function App() {
           </div>
           <p className="prompt">Which moustache belongs to Santa?</p>
           <div className="cards">
-            <PortraitCard portrait={left!} label="Left" revealed={answered} disabled={answered}
+            <PortraitCard key={`l${idx}`} portrait={left!} label="Left" band={band} strip={strip} shift={shiftOf(left)} inset={SIDE} revealed={answered} disabled={answered}
               state={cardState('left')} onPick={() => pick('left')} />
-            <PortraitCard portrait={right!} label="Right" revealed={answered} disabled={answered}
+            <PortraitCard key={`r${idx}`} portrait={right!} label="Right" band={band} strip={strip} shift={shiftOf(right)} inset={SIDE} revealed={answered} disabled={answered}
               state={cardState('right')} onPick={() => pick('right')} />
           </div>
           <div className="result" aria-live="polite">
@@ -149,7 +155,7 @@ export default function App() {
 
       {screen === 'final' && (
         <section className="screen final">
-          <Moustache size={100} />
+          <Moustache size={6} />
           <p className="sub">Final score</p>
           <p className="big">{finalScore.current}<small>/{TOTAL}</small></p>
           <h2 className="h2">{title(finalScore.current)}</h2>
