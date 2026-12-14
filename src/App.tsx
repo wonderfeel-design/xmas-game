@@ -2,24 +2,39 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ROUNDS, GAME_LENGTH, type Portrait } from './config/rounds'
 import { Confetti, Moustache, Sparkles, Speaker } from './components/Decor'
 import { startMusic, stopMusic } from './lib/music'
-import { PortraitCard, ZOOM } from './components/PortraitCard'
+import { PortraitCard } from './components/PortraitCard'
+import { SetBuilder } from './components/SetBuilder'
+import { pairLayout } from './lib/layout'
+import { fetchSharedSet, type CustomSet } from './lib/sets'
 import { Leaderboard } from './components/Leaderboard'
 import { isRemote, submitScore } from './lib/leaderboard'
 
-type Screen = 'welcome' | 'play' | 'final' | 'board'
-interface Round { santa: Portrait; ordinary: Portrait; santaLeft: boolean }
+type Screen = 'welcome' | 'play' | 'final' | 'board' | 'sets'
+interface Round { correct: Portrait; other: Portrait; correctLeft: boolean }
 
-const TOTAL = GAME_LENGTH
+const OFFICIAL_PROMPT = 'Which moustache belongs to Santa?'
 const SIDE = 10 // % hidden on each side of the strip (ears, hat, beard edges)
 const shuffle = <T,>(a: T[]) => {
   const b = [...a]
   for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] }
   return b
 }
-const newGame = (): Round[] =>
-  shuffle(ROUNDS).slice(0, TOTAL).map(r => ({ santa: r.santa, ordinary: r.ordinary, santaLeft: Math.random() < 0.5 }))
+const newGame = (set?: CustomSet | null): Round[] => {
+  if (set) {
+    return shuffle(set.rounds).map(r => {
+      const other = r.correct === 'a' ? 'b' : 'a'
+      const portrait = (k: 'a' | 'b') => ({ name: r[k].name.trim() || `Photo ${k.toUpperCase()}`, image: r[k].image, top: r[k].top, bottom: r[k].bottom })
+      return { correct: portrait(r.correct), other: portrait(other), correctLeft: Math.random() < 0.5 }
+    })
+  }
+  return shuffle(ROUNDS).slice(0, GAME_LENGTH).map(r => ({ correct: r.santa, other: r.ordinary, correctLeft: Math.random() < 0.5 }))
+}
 
-function title(score: number) {
+function title(score: number, total: number, custom: boolean) {
+  if (custom) {
+    const f = score / total
+    return f === 1 ? 'Stache Master' : f >= 0.7 ? 'Keen-Eyed Elf' : f >= 0.4 ? 'Rookie Reindeer' : 'Lost in the Snow'
+  }
   if (score === 5) return 'Santa’s Secret Agent'
   if (score === 4) return 'Certified Santa Detective'
   if (score === 3) return 'North Pole Intern'
@@ -29,7 +44,9 @@ function title(score: number) {
 export default function App() {
   const [screen, setScreen] = useState<Screen>('welcome')
   const [nick, setNick] = useState(() => localStorage.getItem('stache-nick') || '')
-  const [rounds, setRounds] = useState<Round[]>(newGame)
+  const [active, setActive] = useState<CustomSet | null>(null) // custom set being played (null = official game)
+  const [loadMsg, setLoadMsg] = useState('')
+  const [rounds, setRounds] = useState<Round[]>(() => newGame())
   const [idx, setIdx] = useState(0)
   const [score, setScore] = useState(0)
   const [picked, setPicked] = useState<'left' | 'right' | null>(null)
@@ -41,9 +58,24 @@ export default function App() {
   const sessionRef = useRef(crypto.randomUUID())
   const finalScore = useRef(0)
 
+  const total = rounds.length
+
   // Preload every portrait so reveals never flicker.
   useEffect(() => {
     ROUNDS.forEach(r => [r.santa, r.ordinary].forEach(p => { new Image().src = p.image }))
+  }, [])
+  useEffect(() => {
+    active?.rounds.forEach(r => [r.a, r.b].forEach(p => { new Image().src = p.image }))
+  }, [active])
+
+  // Opening a shared link (?set=abc12345) loads that photo set.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('set')
+    if (!id) return
+    setLoadMsg('Loading shared set…')
+    fetchSharedSet(id)
+      .then(s => { if (s) { setActive(s); setLoadMsg('') } else setLoadMsg('That shared set was not found.') })
+      .catch(e => setLoadMsg((e as Error).message))
   }, [])
 
   // Music: browsers need a user gesture first, so begin on the first tap/key if it's switched on.
@@ -66,23 +98,19 @@ export default function App() {
   }
 
   const round = rounds[idx]
-  const left = useMemo(() => (round?.santaLeft ? round.santa : round?.ordinary), [round])
-  const right = useMemo(() => (round?.santaLeft ? round.ordinary : round?.santa), [round])
+  const left = useMemo(() => (round?.correctLeft ? round.correct : round?.other), [round])
+  const right = useMemo(() => (round?.correctLeft ? round.other : round?.correct), [round])
   // Line both moustaches up on one shared strip so the two cards match.
-  const centre = (p?: Portrait) => (p ? (p.top + p.bottom) / 2 : 50)
-  const avgY = (centre(left) + centre(right)) / 2
-  const band = 50 + ZOOM * (avgY - 50)
-  const strip = left && right ? Math.max(left.bottom - left.top, right.bottom - right.top) : 10
-  const shiftOf = (p?: Portrait) => (p ? ZOOM * (avgY - centre(p)) : 0)
+  const { band, strip, shiftL, shiftR } = pairLayout(left, right)
   const answered = picked !== null
-  const correct = answered && (picked === 'left') === round.santaLeft
+  const correct = answered && (picked === 'left') === round.correctLeft
 
-  const start = () => {
+  const start = (set: CustomSet | null = active) => {
     const n = nick.trim().slice(0, 20)
     if (!n) return
     localStorage.setItem('stache-nick', n)
     setNick(n)
-    setRounds(newGame()); setIdx(0); setScore(0); setPicked(null); setSave('idle')
+    setRounds(newGame(set)); setIdx(0); setScore(0); setPicked(null); setSave('idle')
     sessionRef.current = crypto.randomUUID()
     startRef.current = performance.now()
     setScreen('play')
@@ -91,7 +119,7 @@ export default function App() {
   const pick = (side: 'left' | 'right') => {
     if (answered) return
     setPicked(side)
-    if ((side === 'left') === round.santaLeft) setScore(s => s + 1)
+    if ((side === 'left') === round.correctLeft) setScore(s => s + 1)
   }
 
   const doSave = useCallback(async (s: number, ms: number) => {
@@ -103,24 +131,25 @@ export default function App() {
   }, [nick])
 
   const next = () => {
-    if (idx + 1 < TOTAL) { setIdx(idx + 1); setPicked(null); return }
+    if (idx + 1 < total) { setIdx(idx + 1); setPicked(null); return }
     const ms = Math.max(3000, Math.round(performance.now() - startRef.current))
     finalScore.current = score
     setElapsed(ms)
     setScreen('final')
-    void doSave(score, ms)
+    if (active) setSave('idle') // custom sets don't count for the Hall of Fame
+    else void doSave(score, ms)
   }
 
   const share = async () => {
-    const url = window.location.origin + window.location.pathname
+    const url = active?.remoteId ? `${window.location.origin}${window.location.pathname}?set=${active.remoteId}` : window.location.origin + window.location.pathname
     try { await navigator.clipboard.writeText(url) } catch { window.prompt('Copy this link:', url) }
     setCopied(true); setTimeout(() => setCopied(false), 2000)
   }
 
   const cardState = (side: 'left' | 'right') => {
     if (!answered) return 'idle'
-    const isSanta = (side === 'left') === round.santaLeft
-    if (isSanta) return 'correct'
+    const isRight = (side === 'left') === round.correctLeft
+    if (isRight) return 'correct'
     return picked === side ? 'wrong' : 'dim'
   }
 
@@ -136,12 +165,22 @@ export default function App() {
           <Moustache size={8} />
           <h1 className="h1">Guess Santa’s Stache!</h1>
           <p className="sub">Two moustaches. One Santa.</p>
+          {loadMsg && <p className="notice" role="status">{loadMsg}</p>}
+          {active && (
+            <p className="banner">
+              Playing set: <strong>{active.title}</strong> · {active.rounds.length} rounds{' '}
+              <button type="button" className="link" onClick={() => { setActive(null); window.history.replaceState(null, '', window.location.pathname) }}>
+                Play the official game
+              </button>
+            </p>
+          )}
           <form onSubmit={e => { e.preventDefault(); start() }} className="stack">
             <label className="sr" htmlFor="nick">Nickname</label>
             <input id="nick" className="input" value={nick} maxLength={20} placeholder="Your nickname"
               autoComplete="nickname" onChange={e => setNick(e.target.value)} />
             <button className="btn btn-red" type="submit" disabled={!nick.trim()}>Let's play</button>
             <button className="btn btn-ghost" type="button" onClick={() => setScreen('board')}>Leaderboard</button>
+            <button className="btn btn-green" type="button" onClick={() => setScreen('sets')}>Make your own set</button>
           </form>
           {!isRemote && <p className="tiny">Demo mode: leaderboard is local to this device.</p>}
         </section>
@@ -150,27 +189,29 @@ export default function App() {
       {screen === 'play' && round && (
         <section className="screen play">
           <header className="hud">
-            <span>Round {idx + 1}/{TOTAL}</span>
+            <span>Round {idx + 1}/{total}</span>
             <span>Score {score}</span>
           </header>
-          <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={TOTAL} aria-valuenow={idx + (answered ? 1 : 0)}>
-            <div style={{ width: `${((idx + (answered ? 1 : 0)) / TOTAL) * 100}%` }} />
+          <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={idx + (answered ? 1 : 0)}>
+            <div style={{ width: `${((idx + (answered ? 1 : 0)) / total) * 100}%` }} />
           </div>
-          <p className="prompt">Which moustache belongs to Santa?</p>
+          <p className="prompt">{active ? active.prompt : OFFICIAL_PROMPT}</p>
           <div className="cards">
-            <PortraitCard key={`l${idx}`} portrait={left!} label="Left" band={band} strip={strip} shift={shiftOf(left)} inset={SIDE} revealed={answered} disabled={answered}
+            <PortraitCard key={`l${idx}`} portrait={left!} label="Left" band={band} strip={strip} shift={shiftL} inset={SIDE} revealed={answered} disabled={answered}
               state={cardState('left')} onPick={() => pick('left')} />
-            <PortraitCard key={`r${idx}`} portrait={right!} label="Right" band={band} strip={strip} shift={shiftOf(right)} inset={SIDE} revealed={answered} disabled={answered}
+            <PortraitCard key={`r${idx}`} portrait={right!} label="Right" band={band} strip={strip} shift={shiftR} inset={SIDE} revealed={answered} disabled={answered}
               state={cardState('right')} onPick={() => pick('right')} />
           </div>
           <div className="result" aria-live="polite">
             {answered && (
               <>
                 <p className={`verdict ${correct ? 'ok' : 'no'}`}>
-                  {correct ? 'Ho Ho Ho! You found Santa!' : 'Oh deer! That’s not Santa!'}
+                  {active
+                    ? (correct ? 'Ho Ho Ho! You got it!' : 'Oh deer! Not that one!')
+                    : (correct ? 'Ho Ho Ho! You found Santa!' : 'Oh deer! That’s not Santa!')}
                 </p>
                 <button className="btn btn-red" autoFocus onClick={next}>
-                  {idx + 1 < TOTAL ? 'Next round' : 'See results'}
+                  {idx + 1 < total ? 'Next round' : 'See results'}
                 </button>
               </>
             )}
@@ -183,21 +224,27 @@ export default function App() {
         <section className="screen final">
           <Moustache size={6} />
           <p className="sub">Final score</p>
-          <p className="big">{finalScore.current}<small>/{TOTAL}</small></p>
-          <h2 className="h2">{title(finalScore.current)}</h2>
+          <p className="big">{finalScore.current}<small>/{total}</small></p>
+          <h2 className="h2">{title(finalScore.current, total, !!active)}</h2>
           <p className="muted">Finished in {(elapsed / 1000).toFixed(1)}s</p>
           <p className="tiny" aria-live="polite">
+            {active && 'Custom sets aren’t added to the Hall of Fame.'}
             {save === 'saving' && 'Saving to the Hall of Fame…'}
             {save === 'saved' && (isRemote ? 'Saved to the global Hall of Fame ✓' : 'Saved to the local demo leaderboard ✓')}
             {save === 'error' && <>Couldn’t save your score. <button className="link" onClick={() => doSave(finalScore.current, elapsed)}>Retry</button></>}
           </p>
           <div className="stack">
-            <button className="btn btn-red" onClick={start}>Play again</button>
+            <button className="btn btn-red" onClick={() => start()}>Play again</button>
             <button className="btn btn-green" onClick={() => setScreen('board')}>View leaderboard</button>
-            <button className="btn btn-ghost" onClick={share}>{copied ? 'Link copied!' : 'Share game'}</button>
+            <button className="btn btn-ghost" onClick={share}>{copied ? 'Link copied!' : active ? (active.remoteId ? 'Share this set' : 'Share game') : 'Share game'}</button>
           </div>
           {finalScore.current >= 3 && <Confetti />}
         </section>
+      )}
+
+      {screen === 'sets' && (
+        <SetBuilder onBack={() => setScreen('welcome')}
+          onPlay={set => { setActive(set); if (nick.trim()) start(set); else setScreen('welcome') }} />
       )}
 
       {screen === 'board' && (

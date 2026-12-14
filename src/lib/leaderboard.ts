@@ -10,6 +10,7 @@ export interface ScoreRow {
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '')
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 export const isRemote = Boolean(URL_ && KEY)
+export const supabase = { url: URL_ as string, key: KEY as string }
 
 const headers = () => ({ apikey: KEY!, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' })
 const LOCAL_KEY = 'stache-local-leaderboard'

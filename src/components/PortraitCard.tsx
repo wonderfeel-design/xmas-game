@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { Portrait } from '../config/rounds'
 import { Bauble, type BaubleColor } from './Decor'
+import { ZOOM } from '../lib/layout'
 
 interface Props {
   portrait: Portrait
@@ -15,7 +16,6 @@ interface Props {
   onPick: () => void
 }
 
-export const ZOOM = 1.14 // image is slightly oversized so it can be shifted without gaps
 
 // Ornaments sit on the mask edges (they are children of the panels, so they leave with them).
 // They overlap the strip only slightly: just enough to hide nose, mouth and ears.

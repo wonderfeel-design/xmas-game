@@ -32,3 +32,10 @@ casual abuse and duplicates, not a motivated attacker.
 `VITE_SUPABASE_*` env vars → Deploy.
 **Netlify:** Add new site → import repo → build command `npm run build`, publish dir `dist` → add the two env vars → Deploy.
 (Env vars are baked in at build time, so redeploy after changing them. The anon key is designed to be public.)
+
+## Custom photo sets (players make their own rounds)
+- On the welcome screen, **Make your own set**: pick two photos per round, drag the top/bottom edges so only the moustache shows, tick the correct one, and write the question.
+- **Save on this device** (IndexedDB) or **Save & get share link** (`/?set=abc12345`, needs Supabase).
+- Setup: run `supabase/custom-sets.sql` in the Supabase SQL Editor (creates the `set-photos` bucket, `photo_sets` table and the validated `create_photo_set` / `get_photo_set` functions).
+- Limits: JPEG only (photos are resized in the browser), 600 KB per file, 2–10 rounds, 10 sets per IP per hour, 200 per hour overall. Links are unlisted but public. There is no content moderation: to take a set down, set `hidden = true` on its row in `photo_sets`.
+- Custom sets are not added to the Hall of Fame.
