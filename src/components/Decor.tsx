@@ -2,13 +2,14 @@
 // Legend: o = dark green outline, # = cream, r = red, g = gold, w = white, . = empty
 const PAL: Record<string, string> = { o: '#174C39', '#': '#F8F1E5', r: '#B32632', g: '#C6A15B', w: '#ffffff', d: '#0f3326' }
 
-function Sprite({ rows, px, className }: { rows: string[]; px: number; className?: string }) {
+export function Sprite({ rows, px, className, pal }: { rows: string[]; px: number; className?: string; pal?: Record<string, string> }) {
+  const P = pal ? { ...PAL, ...pal } : PAL
   const w = rows[0].length
   return (
     <svg className={className} width={w * px} height={rows.length * px} viewBox={`0 0 ${w} ${rows.length}`}
       shapeRendering="crispEdges" aria-hidden="true">
       {rows.flatMap((row, y) =>
-        [...row].map((c, x) => (PAL[c] ? <rect key={`${x}-${y}`} x={x} y={y} width={1.02} height={1.02} fill={PAL[c]} /> : null)),
+        [...row].map((c, x) => (P[c] ? <rect key={`${x}-${y}`} x={x} y={y} width={1.02} height={1.02} fill={P[c]} /> : null)),
       )}
     </svg>
   )
@@ -73,3 +74,44 @@ export function Confetti() {
     </div>
   )
 }
+
+// Christmas baubles used as ornaments on the mask edges. X = body colour, w = shine, g = gold cap.
+const BAUBLE = [
+  '...ggg...',
+  '....g....',
+  '..ooooo..',
+  '.oXXXXXo.',
+  'oXwwXXXXo',
+  'oXwXXXXXo',
+  'oXXXXXXXo',
+  'oXXXXXXXo',
+  '.oXXXXXo.',
+  '..ooooo..',
+]
+export type BaubleColor = 'red' | 'gold' | 'green' | 'cream'
+const BODY: Record<BaubleColor, string> = { red: '#B32632', gold: '#C6A15B', green: '#2e9e5b', cream: '#F8F1E5' }
+export function Bauble({ color }: { color: BaubleColor }) {
+  return <Sprite rows={BAUBLE} px={1} pal={{ X: BODY[color] }} className="bauble" />
+}
+
+const SPEAKER = [
+  '....oo....',
+  '...ooo..o.',
+  'oooooo...o',
+  'oooooo.o.o',
+  'oooooo.o.o',
+  'oooooo...o',
+  '...ooo..o.',
+  '....oo....',
+]
+const SPEAKER_OFF = [
+  '....oo....',
+  '...ooo.r.r',
+  'oooooo..r.',
+  'oooooo.r.r',
+  'oooooo....',
+  'oooooo....',
+  '...ooo....',
+  '....oo....',
+]
+export function Speaker({ on }: { on: boolean }) { return <Sprite rows={on ? SPEAKER : SPEAKER_OFF} px={3} /> }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ROUNDS, type Portrait } from './config/rounds'
-import { Confetti, Moustache, Sparkles } from './components/Decor'
+import { ROUNDS, GAME_LENGTH, type Portrait } from './config/rounds'
+import { Confetti, Moustache, Sparkles, Speaker } from './components/Decor'
+import { startMusic, stopMusic } from './lib/music'
 import { PortraitCard, ZOOM } from './components/PortraitCard'
 import { Leaderboard } from './components/Leaderboard'
 import { isRemote, submitScore } from './lib/leaderboard'
@@ -8,15 +9,15 @@ import { isRemote, submitScore } from './lib/leaderboard'
 type Screen = 'welcome' | 'play' | 'final' | 'board'
 interface Round { santa: Portrait; ordinary: Portrait; santaLeft: boolean }
 
-const TOTAL = ROUNDS.length
-const SIDE = 12 // % hidden on each side of the strip (hides beard/hat clues)
+const TOTAL = GAME_LENGTH
+const SIDE = 10 // % hidden on each side of the strip (ears, hat, beard edges)
 const shuffle = <T,>(a: T[]) => {
   const b = [...a]
   for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] }
   return b
 }
 const newGame = (): Round[] =>
-  shuffle(ROUNDS).map(r => ({ santa: r.santa, ordinary: r.ordinary, santaLeft: Math.random() < 0.5 }))
+  shuffle(ROUNDS).slice(0, TOTAL).map(r => ({ santa: r.santa, ordinary: r.ordinary, santaLeft: Math.random() < 0.5 }))
 
 function title(score: number) {
   if (score === 5) return 'Santa’s Secret Agent'
@@ -35,6 +36,7 @@ export default function App() {
   const [elapsed, setElapsed] = useState(0)
   const [save, setSave] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [copied, setCopied] = useState(false)
+  const [music, setMusic] = useState(() => localStorage.getItem('stache-music') !== 'off')
   const startRef = useRef(0)
   const sessionRef = useRef(crypto.randomUUID())
   const finalScore = useRef(0)
@@ -44,14 +46,34 @@ export default function App() {
     ROUNDS.forEach(r => [r.santa, r.ordinary].forEach(p => { new Image().src = p.image }))
   }, [])
 
+  // Music: browsers need a user gesture first, so begin on the first tap/key if it's switched on.
+  useEffect(() => {
+    if (!music) { stopMusic(); return }
+    const go = () => startMusic()
+    window.addEventListener('pointerdown', go, { once: true })
+    window.addEventListener('keydown', go, { once: true })
+    const vis = () => (document.hidden ? stopMusic() : window.dispatchEvent(new Event('pointerdown')))
+    document.addEventListener('visibilitychange', vis)
+    return () => {
+      window.removeEventListener('pointerdown', go); window.removeEventListener('keydown', go)
+      document.removeEventListener('visibilitychange', vis)
+    }
+  }, [music])
+  const toggleMusic = () => {
+    const next = !music
+    setMusic(next); localStorage.setItem('stache-music', next ? 'on' : 'off')
+    if (next) startMusic() // runs inside the click, so audio is allowed
+  }
+
   const round = rounds[idx]
   const left = useMemo(() => (round?.santaLeft ? round.santa : round?.ordinary), [round])
   const right = useMemo(() => (round?.santaLeft ? round.ordinary : round?.santa), [round])
   // Line both moustaches up on one shared strip so the two cards match.
-  const avgY = left && right ? (left.y + right.y) / 2 : 50
+  const centre = (p?: Portrait) => (p ? (p.top + p.bottom) / 2 : 50)
+  const avgY = (centre(left) + centre(right)) / 2
   const band = 50 + ZOOM * (avgY - 50)
-  const strip = left && right ? Math.max(left.strip, right.strip) : 14
-  const shiftOf = (p?: Portrait) => (p ? ZOOM * (avgY - p.y) : 0)
+  const strip = left && right ? Math.max(left.bottom - left.top, right.bottom - right.top) : 10
+  const shiftOf = (p?: Portrait) => (p ? ZOOM * (avgY - centre(p)) : 0)
   const answered = picked !== null
   const correct = answered && (picked === 'left') === round.santaLeft
 
@@ -105,6 +127,10 @@ export default function App() {
   return (
     <main className="app">
       <Sparkles />
+      <button type="button" className="music" onClick={toggleMusic} aria-pressed={music}
+        aria-label={music ? 'Turn music off' : 'Turn music on'}>
+        <Speaker on={music} /><span>{music ? 'On' : 'Off'}</span>
+      </button>
       {screen === 'welcome' && (
         <section className="screen welcome">
           <Moustache size={8} />
