@@ -1,4 +1,4 @@
--- Custom photo sets, SECURED. Run once in Supabase → SQL Editor (after schema.sql).
+-- Custom photo sets, SECURED (anonymous sign-in, per-user upload folders, reports, owner delete).
 -- Requires: Authentication → Sign In / Providers → "Allow anonymous sign-ins" = ON
 --           (and ideally Authentication → Bot and Abuse Protection → CAPTCHA = Cloudflare Turnstile).
 --

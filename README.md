@@ -16,7 +16,7 @@ npm run build    # production build in dist/
 
 ## Supabase (global leaderboard)
 1. Create a project at supabase.com.
-2. SQL Editor → paste and run `supabase/schema.sql` (table, RLS, validated `submit_score` function).
+2. Apply the database migrations in `supabase/migrations` (see "Applying the database" below), or paste them into the SQL Editor in order.
 3. Project Settings → API: copy the Project URL and the **anon public** key.
 4. Copy `.env.example` to `.env.local` and fill `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`.
 
@@ -39,7 +39,7 @@ casual abuse and duplicates, not a motivated attacker.
 
 ### Securing shared sets (one-time setup)
 1. Supabase → Authentication → Sign In / Providers → turn **Allow anonymous sign-ins** ON. Players are signed in silently (no registration); each gets a throwaway user id that owns what they upload.
-2. Run `supabase/custom-sets.sql` in the SQL Editor. It creates the `set-photos` bucket and `photo_sets` / `set_reports` tables and the functions `create_photo_set`, `get_photo_set`, `report_photo_set`, `delete_photo_set`.
+2. Apply the migration `supabase/migrations/*_custom_photo_sets.sql` (see below). It creates the `set-photos` bucket and `photo_sets` / `set_reports` tables and the functions `create_photo_set`, `get_photo_set`, `report_photo_set`, `delete_photo_set`.
 3. Recommended: create a free Cloudflare Turnstile widget, put the **site key** in `VITE_TURNSTILE_SITE_KEY`, and paste the **secret key** in Supabase → Authentication → Bot and Abuse Protection (CAPTCHA provider: Cloudflare Turnstile). Without it, anyone can create anonymous users (Supabase limits this to 30 per hour per IP).
 
 What the rules enforce (server-side, in Postgres/Storage RLS):
@@ -49,3 +49,18 @@ What the rules enforce (server-side, in Postgres/Storage RLS):
 - To take a set down yourself: set `hidden = true` on its row in `photo_sets`.
 
 Known limits: the bucket is public-read, so anyone who has a photo's URL can view it (the URLs are random, unlisted). Content is not moderated automatically; add an Edge Function that screens images if you need that. Anonymous users lose the ability to delete their set if they clear browser data. Custom sets are not added to the Hall of Fame.
+
+## Applying the database (Supabase CLI)
+All database changes live in `supabase/migrations` (both are safe to re-run). Run these on your own computer, in the project folder:
+
+```bash
+npm install
+npx supabase login
+npx supabase link --project-ref vnbpxtbznoqfdlddrmqf
+npx supabase db push --dry-run   # preview what would change
+npx supabase db push             # apply it to the hosted project
+```
+
+- `supabase/config.jsonc` turns on anonymous sign-ins. Before `npx supabase config push`, set `auth.site_url` in it to your deployed URL, because the push replaces the hosted setting.
+- New database changes: `npx supabase migration new <name>`, edit the file, then `db push`.
+- The CLI never needs your database password for `db push` after `link`; if it asks, reset it in the dashboard and enter it in your terminal only.
