@@ -5,7 +5,7 @@ import { startMusic, stopMusic } from './lib/music'
 import { PortraitCard } from './components/PortraitCard'
 import { SetBuilder } from './components/SetBuilder'
 import { pairLayout } from './lib/layout'
-import { fetchSharedSet, type CustomSet } from './lib/sets'
+import { fetchSharedSet, reportSet, type CustomSet } from './lib/sets'
 import { Leaderboard } from './components/Leaderboard'
 import { isRemote, submitScore } from './lib/leaderboard'
 
@@ -46,6 +46,7 @@ export default function App() {
   const [nick, setNick] = useState(() => localStorage.getItem('stache-nick') || '')
   const [active, setActive] = useState<CustomSet | null>(null) // custom set being played (null = official game)
   const [loadMsg, setLoadMsg] = useState('')
+  const [reported, setReported] = useState(false)
   const [rounds, setRounds] = useState<Round[]>(() => newGame())
   const [idx, setIdx] = useState(0)
   const [score, setScore] = useState(0)
@@ -238,6 +239,12 @@ export default function App() {
             <button className="btn btn-green" onClick={() => setScreen('board')}>View leaderboard</button>
             <button className="btn btn-ghost" onClick={share}>{copied ? 'Link copied!' : active ? (active.remoteId ? 'Share this set' : 'Share game') : 'Share game'}</button>
           </div>
+          {active?.id.startsWith('shared-') && active.remoteId && (
+            <p className="tiny">
+              {reported ? 'Thanks, we’ll take a look.' : <>Something wrong with this set?{' '}
+                <button className="link" onClick={() => reportSet(active.remoteId!).then(() => setReported(true)).catch(() => setLoadMsg('Could not send the report.'))}>Report it</button></>}
+            </p>
+          )}
           {finalScore.current >= 3 && <Confetti />}
         </section>
       )}

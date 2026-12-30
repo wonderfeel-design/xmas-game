@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { PortraitCard } from './PortraitCard'
 import { pairLayout } from '../lib/layout'
 import { fileToJpegDataUrl } from '../lib/image'
+import { hasSession } from '../lib/auth'
+import { Turnstile, TURNSTILE_SITE_KEY } from './Turnstile'
 import {
   type CustomSet, type SetRound, type SetSide, DEFAULT_PROMPT, MAX_ROUNDS, MIN_ROUNDS,
-  canShare, deleteSet, emptyRound, listSets, saveSet, setUrl, shareSet, validateSet,
+  canShare, deleteSet, deleteShared, emptyRound, listSets, saveSet, setUrl, shareSet, validateSet,
 } from '../lib/sets'
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -100,6 +102,17 @@ export function SetBuilder({ onBack, onPlay }: { onBack: () => void; onPlay: (s:
   const [draft, setDraft] = useState<CustomSet | null>(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState('')
+  const [captcha, setCaptcha] = useState(false)   // show the human check
+  const captchaResolve = useRef<((t: string) => void) | null>(null)
+  const captchaReject = useRef<((e: Error) => void) | null>(null)
+
+  // Resolves with a CAPTCHA token, or '' when none is needed (no site key, or this browser already has an anonymous user).
+  const askCaptcha = () => new Promise<string>((resolve, reject) => {
+    if (!TURNSTILE_SITE_KEY || hasSession()) return resolve('')
+    captchaResolve.current = resolve; captchaReject.current = reject; setCaptcha(true)
+  })
+  const onToken = useCallback((t: string) => { setCaptcha(false); captchaResolve.current?.(t) }, [])
+  const onCaptchaError = useCallback((m: string) => { setCaptcha(false); captchaReject.current?.(new Error(m)) }, [])
 
   const refresh = () => listSets().then(s => setSets(s.sort((a, b) => a.title.localeCompare(b.title)))).catch(() => setSets([]))
   useEffect(() => { void refresh() }, [])
@@ -114,8 +127,9 @@ export function SetBuilder({ onBack, onPlay }: { onBack: () => void; onPlay: (s:
     try {
       let set = { ...draft, title: draft.title.trim(), prompt: draft.prompt.trim() }
       if (andShare) {
-        const id = await shareSet(set, (d, t) => setBusy(`Uploading photos ${d}/${t}…`))
-        set = { ...set, remoteId: id }
+        const token = await askCaptcha()
+        const { id, paths } = await shareSet(set, (d, t) => setBusy(`Uploading photos ${d}/${t}…`), token || undefined)
+        set = { ...set, remoteId: id, remotePaths: paths }
       }
       await saveSet(set)
       setDraft(null); await refresh()
@@ -131,14 +145,22 @@ export function SetBuilder({ onBack, onPlay }: { onBack: () => void; onPlay: (s:
   const shareExisting = async (s: CustomSet) => {
     setMsg(''); setBusy('Uploading photos…')
     try {
-      const id = await shareSet(s, (d, t) => setBusy(`Uploading photos ${d}/${t}…`))
-      await saveSet({ ...s, remoteId: id }); await refresh()
+      const token = await askCaptcha()
+      const { id, paths } = await shareSet(s, (d, t) => setBusy(`Uploading photos ${d}/${t}…`), token || undefined)
+      await saveSet({ ...s, remoteId: id, remotePaths: paths }); await refresh()
       await copy(setUrl(id)); setMsg('Share link copied to your clipboard.')
     } catch (e) { setMsg((e as Error).message) }
     setBusy('')
   }
   const remove = async (s: CustomSet) => {
-    if (!window.confirm(`Delete “${s.title}” from this device? Any shared link keeps working.`)) return
+    if (!window.confirm(s.remoteId
+      ? `Delete “${s.title}”? This also takes down its share link and deletes the shared photos.`
+      : `Delete “${s.title}” from this device?`)) return
+    if (s.remoteId) {
+      try { await deleteShared(s) } catch (e) {
+        if (!window.confirm(`${(e as Error).message}\n\nDelete it from this device anyway? The shared copy stays online.`)) return
+      }
+    }
     await deleteSet(s.id); await refresh()
   }
 
@@ -166,13 +188,14 @@ export function SetBuilder({ onBack, onPlay }: { onBack: () => void; onPlay: (s:
         )}
         {msg && <p className="err" role="alert">{msg}</p>}
         {busy && <p className="muted" aria-live="polite">{busy}</p>}
+        {captcha && <div className="captcha"><p className="tiny">Quick check before sharing:</p><Turnstile onToken={onToken} onError={onCaptchaError} /></div>}
         <div className="stack">
           <button className="btn btn-red" disabled={!!busy} onClick={() => void save(false)}>Save on this device</button>
           <button className="btn btn-green" disabled={!!busy || !canShare} onClick={() => void save(true)}>Save &amp; get share link</button>
           {!canShare && <p className="tiny">Sharing is unavailable: Supabase isn’t configured.</p>}
           <button className="btn btn-ghost" disabled={!!busy} onClick={() => { setDraft(null); setMsg('') }}>Cancel</button>
         </div>
-        <p className="tiny">Shared photos are public to anyone with the link. Only upload photos you have the right to share.</p>
+        <p className="tiny">Shared photos are visible to anyone with the link, and sets can be reported. Only upload photos you have the right to share.</p>
       </section>
     )
   }
@@ -184,6 +207,7 @@ export function SetBuilder({ onBack, onPlay }: { onBack: () => void; onPlay: (s:
       <p className="muted">Make your own Guess-the-Stache. Play it here, or share a link with friends.</p>
       {msg && <p className="notice" role="status">{msg}</p>}
       {busy && <p className="muted" aria-live="polite">{busy}</p>}
+      {captcha && <div className="captcha"><p className="tiny">Quick check before sharing:</p><Turnstile onToken={onToken} onError={onCaptchaError} /></div>}
       {!sets && <p className="muted">Loading…</p>}
       {sets && sets.length === 0 && <p className="muted">No sets yet.</p>}
       <ul className="setlist">

@@ -36,6 +36,16 @@ casual abuse and duplicates, not a motivated attacker.
 ## Custom photo sets (players make their own rounds)
 - On the welcome screen, **Make your own set**: pick two photos per round, drag the top/bottom edges so only the moustache shows, tick the correct one, and write the question.
 - **Save on this device** (IndexedDB) or **Save & get share link** (`/?set=abc12345`, needs Supabase).
-- Setup: run `supabase/custom-sets.sql` in the Supabase SQL Editor (creates the `set-photos` bucket, `photo_sets` table and the validated `create_photo_set` / `get_photo_set` functions).
-- Limits: JPEG only (photos are resized in the browser), 600 KB per file, 2–10 rounds, 10 sets per IP per hour, 200 per hour overall. Links are unlisted but public. There is no content moderation: to take a set down, set `hidden = true` on its row in `photo_sets`.
-- Custom sets are not added to the Hall of Fame.
+
+### Securing shared sets (one-time setup)
+1. Supabase → Authentication → Sign In / Providers → turn **Allow anonymous sign-ins** ON. Players are signed in silently (no registration); each gets a throwaway user id that owns what they upload.
+2. Run `supabase/custom-sets.sql` in the SQL Editor. It creates the `set-photos` bucket and `photo_sets` / `set_reports` tables and the functions `create_photo_set`, `get_photo_set`, `report_photo_set`, `delete_photo_set`.
+3. Recommended: create a free Cloudflare Turnstile widget, put the **site key** in `VITE_TURNSTILE_SITE_KEY`, and paste the **secret key** in Supabase → Authentication → Bot and Abuse Protection (CAPTCHA provider: Cloudflare Turnstile). Without it, anyone can create anonymous users (Supabase limits this to 30 per hour per IP).
+
+What the rules enforce (server-side, in Postgres/Storage RLS):
+- Uploads need a signed-in user and must go into `<user id>/<uuid>.jpg` (JPEG, 600 KB max, 100 files per user). The bucket cannot be listed.
+- A set can only reference photos its creator uploaded to their own folder. 2–10 rounds, strip 5–25%, 5 sets/hour/user, 10/hour/IP, 200/hour overall.
+- Players can report a set; 3 distinct reports hide it automatically. The creator can delete their set (and its photos) from the browser that created it.
+- To take a set down yourself: set `hidden = true` on its row in `photo_sets`.
+
+Known limits: the bucket is public-read, so anyone who has a photo's URL can view it (the URLs are random, unlisted). Content is not moderated automatically; add an Edge Function that screens images if you need that. Anonymous users lose the ability to delete their set if they clear browser data. Custom sets are not added to the Hall of Fame.
