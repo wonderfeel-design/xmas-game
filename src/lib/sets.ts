@@ -1,5 +1,5 @@
 // Custom photo sets: saved on this device (IndexedDB) and optionally shared via Supabase.
-import { isRemote, supabase } from './leaderboard'
+import { isRemote, supabase, keyHeaders } from './leaderboard'
 import { getSession, storedSession } from './auth'
 
 export interface SetSide { image: string; top: number; bottom: number; name: string }
@@ -53,7 +53,7 @@ export const deleteSet = (id: string) => run('readwrite', s => s.delete(id))
 export const canShare = isRemote
 export const setUrl = (remoteId: string) => `${window.location.origin}${window.location.pathname}?set=${remoteId}`
 const publicUrl = (path: string) => `${supabase.url}/storage/v1/object/public/set-photos/${path}`
-const auth = () => ({ apikey: supabase.key, Authorization: `Bearer ${supabase.key}` })
+const auth = () => keyHeaders()
 
 const userAuth = (token: string) => ({ apikey: supabase.key, Authorization: `Bearer ${token}` })
 

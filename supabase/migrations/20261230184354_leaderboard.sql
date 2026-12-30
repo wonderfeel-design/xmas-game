@@ -1,4 +1,4 @@
--- Run once in Supabase → SQL Editor.
+-- Leaderboard: scores table + server-side validated submit_score().
 create table if not exists public.scores (
   id          bigint generated always as identity primary key,
   session_id  uuid not null unique,                 -- one result per game session
