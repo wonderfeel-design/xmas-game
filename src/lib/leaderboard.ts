@@ -12,7 +12,11 @@ const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 export const isRemote = Boolean(URL_ && KEY)
 export const supabase = { url: URL_ as string, key: KEY as string }
 
-const headers = () => ({ apikey: KEY!, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' })
+// New-style publishable keys (sb_publishable_…) are not JWTs: send them on `apikey` only.
+// Legacy anon keys (eyJ…) are JWTs and are also sent as a Bearer token.
+export const keyHeaders = (): Record<string, string> =>
+  KEY?.startsWith('eyJ') ? { apikey: KEY, Authorization: `Bearer ${KEY}` } : { apikey: KEY! }
+const headers = () => ({ ...keyHeaders(), 'Content-Type': 'application/json' })
 const LOCAL_KEY = 'stache-local-leaderboard'
 const SUBMITTED_KEY = 'stache-submitted'
 
